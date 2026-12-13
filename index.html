@@ -1,0 +1,1897 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>วิ่งป่าราบ: หนีผีไปฟ้องแม่</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,600;0,700;1,700&family=Itim&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Chakra Petch', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-fun {
+            font-family: 'Itim', cursive;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #090d16 0%, #1e1b4b 65%, #311042 100%);
+        }
+        /* ปุ่มสไตล์เกม */
+        .game-btn {
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0,0,0,0.4), 0 6px 12px rgba(0,0,0,0.3);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 0px 0 rgba(0,0,0,0.4);
+        }
+        .game-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        /* Custom Scrollbar สำหรับร้านค้า */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #6366f1;
+            border-radius: 8px;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen relative flex flex-col justify-between">
+
+    <!-- Canvas หลักของเกม -->
+    <canvas id="gameCanvas" class="absolute inset-0 z-0"></canvas>
+
+    <!-- กล่องแจ้งเตือน (แทน alert/confirm) -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-11/12 max-w-md items-center"></div>
+
+    <!-- ================= HUD ระหว่างเล่นเกม ================= -->
+    <div id="gameHUD" class="hidden relative z-10 w-full h-full flex flex-col justify-between p-3 sm:p-5 pointer-events-none">
+        <!-- แถบข้อมูลด้านบน -->
+        <div class="flex flex-wrap justify-between items-start gap-2">
+            <!-- คะแนน & เหรียญ & สถานะ -->
+            <div class="flex flex-col gap-1.5 bg-slate-900/80 backdrop-blur-md border border-slate-700/80 p-2.5 sm:p-3 rounded-2xl shadow-lg">
+                <div class="flex items-center gap-4">
+                    <div class="text-sm sm:text-base font-bold text-indigo-300">
+                        ระยะทาง: <span id="hudDistance" class="text-white text-lg sm:text-xl">0</span> ม.
+                    </div>
+                    <div class="text-sm sm:text-base font-bold text-amber-400 flex items-center gap-1">
+                        <span>🪙</span> <span id="hudCoins" class="text-white text-lg sm:text-xl">0</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 text-xs sm:text-sm">
+                    <!-- ยันต์กันผี (เกราะ) -->
+                    <div id="hudShieldBadge" class="hidden bg-yellow-500/20 border border-yellow-400 text-yellow-300 px-2 py-0.5 rounded-lg font-bold flex items-center gap-1">
+                        <span>📜 ยันต์กันผี:</span> <span id="hudShieldCount">0</span>
+                    </div>
+                    <!-- กระสุน -->
+                    <div class="bg-sky-500/20 border border-sky-400 text-sky-300 px-2 py-0.5 rounded-lg font-bold flex items-center gap-1">
+                        <span>🔫 กระสุน:</span> <span id="hudAmmo">3/3</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ข้อมูลห้อง Multiplayer (ถ้าเล่นหลายคน) -->
+            <div id="hudMultiInfo" class="hidden bg-purple-900/85 backdrop-blur-md border border-purple-500/60 p-2.5 rounded-2xl shadow-lg text-right">
+                <div class="text-xs text-purple-200">รหัสห้อง: <span id="hudRoomCode" class="font-bold text-amber-300 text-sm tracking-wider">----</span></div>
+                <div id="hudFriendStatus" class="text-xs text-emerald-300 font-semibold mt-0.5">เพื่อนกำลังวิ่งอยู่!</div>
+            </div>
+        </div>
+
+        <!-- ปุ่มควบคุมบนหน้าจอ (รองรับมือถือ & คีย์บอร์ด) -->
+        <div class="w-full flex justify-between items-end pb-2 sm:pb-4 pointer-events-auto gap-2">
+            <!-- ฝั่งซ้าย: ปุ่มกระโดด -->
+            <button id="btnJump" class="game-btn bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 border-2 border-emerald-200 text-slate-950 font-extrabold rounded-3xl w-24 h-24 sm:w-28 sm:h-28 flex flex-col items-center justify-center shadow-xl">
+                <span class="text-2xl sm:text-3xl">🦘</span>
+                <span class="text-sm sm:text-base mt-1">กระโดด</span>
+                <span class="text-[10px] opacity-80 hidden sm:inline">[Space / W]</span>
+            </button>
+
+            <!-- ฝั่งขวา: ปุ่มแอคชั่น 3 อย่าง (ยิง, ต่อย, ด่า) -->
+            <div class="flex items-end gap-2 sm:gap-3">
+                <!-- ปุ่มด่าผี -->
+                <button id="btnRoast" class="game-btn relative overflow-hidden bg-gradient-to-b from-pink-500 to-rose-700 hover:from-pink-400 hover:to-rose-600 border-2 border-pink-300 text-white font-bold rounded-2xl w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center">
+                    <div id="cdRoast" class="absolute inset-0 bg-slate-950/75 origin-bottom transition-transform duration-75" style="transform: scaleY(0);"></div>
+                    <span class="text-xl sm:text-2xl relative z-10">🤬</span>
+                    <span class="text-xs sm:text-sm relative z-10 mt-0.5">ด่าผี!</span>
+                    <span class="text-[10px] opacity-80 relative z-10 hidden sm:inline">[E / L]</span>
+                </button>
+
+                <!-- ปุ่มต่อยผี -->
+                <button id="btnPunch" class="game-btn relative overflow-hidden bg-gradient-to-b from-amber-400 to-orange-600 hover:from-amber-300 hover:to-orange-500 border-2 border-amber-200 text-slate-950 font-extrabold rounded-2xl w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center">
+                    <div id="cdPunch" class="absolute inset-0 bg-slate-950/75 origin-bottom transition-transform duration-75" style="transform: scaleY(0);"></div>
+                    <span class="text-xl sm:text-2xl relative z-10">👊</span>
+                    <span class="text-xs sm:text-sm relative z-10 mt-0.5">ต่อยผี</span>
+                    <span class="text-[10px] opacity-80 relative z-10 hidden sm:inline">[K / F]</span>
+                </button>
+
+                <!-- ปุ่มยิงปืน -->
+                <button id="btnShoot" class="game-btn relative overflow-hidden bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 border-2 border-sky-200 text-white font-bold rounded-2xl w-20 h-20 sm:w-24 sm:h-24 flex flex-col items-center justify-center">
+                    <div id="cdShoot" class="absolute inset-0 bg-slate-950/75 origin-bottom transition-transform duration-75" style="transform: scaleY(0);"></div>
+                    <span class="text-xl sm:text-2xl relative z-10">🔫</span>
+                    <span class="text-xs sm:text-sm relative z-10 mt-0.5">ยิงปืน</span>
+                    <span class="text-[10px] opacity-80 relative z-10 hidden sm:inline">[J / Enter]</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= หน้าเมนูหลัก (MAIN MENU) ================= -->
+    <div id="mainMenu" class="relative z-20 w-full h-full flex flex-col items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+        <div class="w-full max-w-md bg-slate-900/90 border-2 border-indigo-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col items-center text-center">
+            
+            <!-- แถบเหรียญและชื่อผู้เล่น -->
+            <div class="w-full flex justify-between items-center mb-4 bg-slate-800/80 px-4 py-2 rounded-2xl border border-slate-700">
+                <div class="flex items-center gap-2 text-xs sm:text-sm text-slate-300">
+                    <span>👤</span>
+                    <input id="playerNameInput" type="text" maxlength="12" value="นักวิ่งป่าราบ" class="bg-transparent border-b border-slate-600 focus:border-indigo-400 outline-none text-white font-bold w-24 sm:w-28" placeholder="ชื่อของคุณ">
+                </div>
+                <div class="flex items-center gap-1.5 text-amber-400 font-extrabold text-base sm:text-lg">
+                    <span>🪙</span>
+                    <span id="menuTotalCoins">0</span>
+                </div>
+            </div>
+
+            <!-- โลโก้เกม -->
+            <div class="animate-float mb-2">
+                <span class="text-5xl sm:text-6xl">👻🏃💨</span>
+            </div>
+            <h1 class="font-fun text-3xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-pink-400 to-indigo-400 drop-shadow-md">
+                วิ่งป่าราบ: หนีผีไปฟ้องแม่
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1 mb-6">
+                กระโดดหลบ ต่อยให้ปลิว ยิงให้กระเจิง หรือด่าจนผีร้องไห้!
+            </p>
+
+            <!-- ปุ่มเมนูหลัก -->
+            <div class="w-full flex flex-col gap-3">
+                <button id="btnPlaySingle" class="game-btn w-full py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-extrabold text-lg rounded-2xl flex items-center justify-center gap-2">
+                    <span>🏃‍♂️</span> เล่นเดี่ยว (Single Player)
+                </button>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="btnOpenCreateRoom" class="game-btn py-3 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-bold text-base rounded-2xl flex items-center justify-center gap-1.5">
+                        <span>🏠</span> สร้างห้อง
+                    </button>
+                    <button id="btnOpenJoinRoom" class="game-btn py-3 bg-gradient-to-r from-pink-500 to-rose-600 hover:from-pink-400 hover:to-rose-500 text-white font-bold text-base rounded-2xl flex items-center justify-center gap-1.5">
+                        <span>🔗</span> จอยเพื่อน
+                    </button>
+                </div>
+
+                <button id="btnOpenShop" class="game-btn w-full py-3 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold text-base rounded-2xl flex items-center justify-center gap-2 mt-1">
+                    <span>🛒</span> ร้านค้าอัปเกรดความสามารถ
+                </button>
+            </div>
+
+            <!-- สถิติสูงสุด -->
+            <div class="mt-5 text-xs text-slate-400">
+                สถิติวิ่งไกลสุด: <span id="menuHighScore" class="text-indigo-300 font-bold">0</span> เมตร
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: สร้างห้อง (CREATE ROOM) ================= -->
+    <div id="modalCreateRoom" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-indigo-500 rounded-3xl p-6 text-center shadow-2xl">
+            <h2 class="text-2xl font-bold text-indigo-300 mb-2">🏠 ห้องเล่นกับเพื่อน</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mb-4">ส่งรหัสห้องนี้ให้เพื่อนกรอกในปุ่ม "จอยเพื่อน" เพื่อเข้ามาวิ่งและยิงแกล้งกัน!</p>
+            
+            <div class="bg-slate-950 border border-slate-700 rounded-2xl p-4 mb-4 flex items-center justify-between">
+                <div class="text-left">
+                    <span class="text-xs text-slate-400 block">รหัสห้องของคุณ:</span>
+                    <span id="displayRoomCode" class="text-3xl font-extrabold tracking-widest text-amber-400">------</span>
+                </div>
+                <button id="btnCopyCode" class="game-btn bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-1">
+                    <span>📋</span> คัดลอก
+                </button>
+            </div>
+
+            <!-- รายชื่อคนในห้อง -->
+            <div class="bg-slate-800/60 rounded-2xl p-3 mb-5 text-left">
+                <div class="text-xs text-slate-400 mb-2 font-bold">ผู้เล่นในห้อง (<span id="roomPlayerCount">1</span>/2):</div>
+                <div id="roomPlayerList" class="flex flex-col gap-1.5 text-sm">
+                    <!-- รายชื่อจะถูกเติมด้วย JS -->
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btnCloseCreateRoom" class="game-btn flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-2xl">
+                    ยกเลิก
+                </button>
+                <button id="btnStartMultiGame" class="game-btn flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-2xl">
+                    เริ่มวิ่งเลย! 🚀
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: จอยเพื่อน (JOIN ROOM) ================= -->
+    <div id="modalJoinRoom" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-pink-500 rounded-3xl p-6 text-center shadow-2xl">
+            <h2 class="text-2xl font-bold text-pink-400 mb-2">🔗 จอยห้องเพื่อน</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mb-4">กรอกรหัสห้อง 5 หลักที่ได้จากเพื่อน</p>
+            
+            <input id="inputJoinCode" type="text" maxlength="5" placeholder="เช่น A1B2C" class="w-full bg-slate-950 border-2 border-slate-700 focus:border-pink-500 rounded-2xl p-4 text-center text-3xl font-extrabold tracking-widest text-amber-400 uppercase outline-none mb-5">
+
+            <div id="joinWaitingBox" class="hidden bg-indigo-950/60 border border-indigo-500/50 rounded-2xl p-3 mb-4 text-sm text-indigo-200">
+                ⏳ เชื่อมต่อสำเร็จ! กำลังรอหัวหน้าห้องกดเริ่มเกม...
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btnCloseJoinRoom" class="game-btn flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-2xl">
+                    กลับ
+                </button>
+                <button id="btnConfirmJoin" class="game-btn flex-1 py-3 bg-pink-500 hover:bg-pink-400 text-white font-extrabold rounded-2xl">
+                    เข้าร่วมห้อง!
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: ร้านค้าอัปเกรด (SHOP) ================= -->
+    <div id="modalShop" class="hidden fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-slate-900 border-2 border-amber-500/70 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl sm:text-2xl font-extrabold text-amber-400 flex items-center gap-2">
+                    <span>🛒</span> ร้านค้าอัปเกรดสุดปั่น
+                </h2>
+                <div class="bg-slate-950 px-3 py-1.5 rounded-xl border border-amber-500/40 text-amber-400 font-bold text-sm sm:text-base">
+                    🪙 <span id="shopCoins">0</span>
+                </div>
+            </div>
+
+            <!-- รายการอัปเกรด -->
+            <div id="shopItemsContainer" class="flex-1 overflow-y-auto pr-1 flex flex-col gap-3">
+                <!-- เติมรายการด้วย JS -->
+            </div>
+
+            <button id="btnCloseShop" class="game-btn w-full py-3 mt-4 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-2xl">
+                ปิดร้านค้า
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: จบเกม (GAME OVER) ================= -->
+    <div id="modalGameOver" class="hidden fixed inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-rose-500 rounded-3xl p-6 text-center shadow-2xl">
+            <div class="text-5xl mb-2">💀👻</div>
+            <h2 class="font-fun text-3xl font-extrabold text-rose-400 mb-1">คุณโดนผีหลอกจับกิน!</h2>
+            <p id="deathReasonText" class="text-sm text-slate-300 mb-5">สะดุดหลุมศพหัวทิ่ม!</p>
+
+            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-6 flex justify-around">
+                <div>
+                    <span class="text-xs text-slate-400 block">ระยะทางรอบนี้</span>
+                    <span id="overDistance" class="text-2xl font-extrabold text-indigo-400">0 ม.</span>
+                </div>
+                <div class="w-px bg-slate-800"></div>
+                <div>
+                    <span class="text-xs text-slate-400 block">เหรียญที่เก็บได้</span>
+                    <span id="overCoins" class="text-2xl font-extrabold text-amber-400">+0 🪙</span>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button id="btnBackToMenu" class="game-btn flex-1 py-3 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-2xl">
+                    กลับเมนูหลัก
+                </button>
+                <button id="btnPlayAgain" class="game-btn flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold rounded-2xl">
+                    วิ่งอีกรอบ! 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= สคริปต์หลักของเกม & ระบบออนไลน์ ================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. ระบบเสียงสังเคราะห์ (Web Audio API)
+        // ==========================================
+        const AudioSys = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+            playJump() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(580, this.ctx.currentTime + 0.18);
+                gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.18);
+            },
+            playShoot() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(880, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(110, this.ctx.currentTime + 0.15);
+                gain.gain.setValueAtTime(0.25, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.15);
+            },
+            playPunch() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(160, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, this.ctx.currentTime + 0.14);
+                gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.14);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.14);
+            },
+            playRoast() {
+                this.init();
+                // เสียงคลื่นความถี่กวนประสาท
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+                osc.frequency.setValueAtTime(520, this.ctx.currentTime + 0.08);
+                osc.frequency.setValueAtTime(350, this.ctx.currentTime + 0.16);
+                osc.frequency.setValueAtTime(600, this.ctx.currentTime + 0.24);
+                gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.32);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.32);
+            },
+            playGhostCry() {
+                this.init();
+                // เสียงผีร้องไห้ แงๆๆ
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                const now = this.ctx.currentTime;
+                osc.frequency.setValueAtTime(650, now);
+                osc.frequency.linearRampToValueAtTime(450, now + 0.15);
+                osc.frequency.setValueAtTime(620, now + 0.18);
+                osc.frequency.linearRampToValueAtTime(400, now + 0.35);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(now + 0.4);
+            },
+            playCoin() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(987.77, this.ctx.currentTime); // B5
+                osc.frequency.setValueAtTime(1318.51, this.ctx.currentTime + 0.07); // E6
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.2);
+            },
+            playHit() {
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(50, this.ctx.currentTime + 0.3);
+                gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.3);
+            }
+        };
+
+        // ==========================================
+        // 2. ระบบแจ้งเตือน Toast UI
+        // ==========================================
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 border-indigo-400 text-white',
+                success: 'bg-emerald-900/95 border-emerald-400 text-emerald-100',
+                warn: 'bg-amber-900/95 border-amber-400 text-amber-100',
+                danger: 'bg-rose-900/95 border-rose-400 text-rose-100'
+            };
+            el.className = `${colors[type] || colors.info} border px-4 py-2.5 rounded-2xl shadow-xl text-sm font-bold transition-all duration-300 transform translate-y-0 opacity-100 text-center`;
+            el.innerText = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 2600);
+        }
+
+        // ==========================================
+        // 3. ระบบฐานข้อมูลออนไลน์ (Firebase)
+        // ==========================================
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ghost-runner-default';
+
+        // ข้อมูลผู้เล่น (เริ่มต้นในหน่วยความจำ และซิงค์ขึ้น Cloud)
+        let playerData = {
+            name: 'นักวิ่งป่าราบ',
+            coins: 150, // แจกทุนเริ่มต้นให้ลองซื้อของเล่นได้
+            highScore: 0,
+            upgrades: {
+                doubleJump: 0, // 0 = ยังไม่มี, 1 = มีแล้ว
+                gunLevel: 1,   // เพิ่มจำนวนกระสุน + ความแรงผลักเพื่อน
+                punchLevel: 1, // ลดคูลดาวน์ + หมัดใหญ่ขึ้น
+                roastLevel: 1, // ด่าไกลขึ้น + ได้เหรียญโบนัสเยอะขึ้น
+                shieldCount: 0 // จำนวนยันต์กันผีพกติดตัว
+            }
+        };
+
+        async function initOnlineServices() {
+            try {
+                if (typeof __firebase_config !== 'undefined') {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    currentUser = auth.currentUser;
+                    await loadPlayerProfile();
+                }
+            } catch (err) {
+                console.warn("ทำงานในโหมดออฟไลน์ชั่วคราว:", err);
+            }
+            updateMenuUI();
+        }
+
+        async function loadPlayerProfile() {
+            if (!db || !currentUser) return;
+            try {
+                const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'saveData');
+                const snap = await getDoc(userDocRef);
+                if (snap.exists()) {
+                    const data = snap.data();
+                    playerData = {
+                        ...playerData,
+                        ...data,
+                        upgrades: { ...playerData.upgrades, ...(data.upgrades || {}) }
+                    };
+                    document.getElementById('playerNameInput').value = playerData.name;
+                } else {
+                    await savePlayerProfile();
+                }
+            } catch (e) {
+                console.error("โหลดข้อมูลไม่สำเร็จ:", e);
+            }
+        }
+
+        async function savePlayerProfile() {
+            updateMenuUI();
+            if (!db || !currentUser) return;
+            try {
+                const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'saveData');
+                await setDoc(userDocRef, playerData, { merge: true });
+            } catch (e) {
+                console.error("บันทึกข้อมูลไม่สำเร็จ:", e);
+            }
+        }
+
+        // ==========================================
+        // 4. ระบบร้านค้าอัปเกรด (UPGRADE SHOP)
+        // ==========================================
+        const SHOP_CATALOG = [
+            {
+                id: 'doubleJump',
+                name: '🦘 รองเท้าสปริงกระโดด 2 ชั้น',
+                desc: 'กดกระโดดกลางอากาศได้อีก 1 ครั้ง หลบผีตัวสูงสบายๆ!',
+                maxLevel: 1,
+                basePrice: 120,
+                priceStep: 0
+            },
+            {
+                id: 'shieldCount',
+                name: '📜 ยันต์หลวงปู่เค็ม (กันตาย)',
+                desc: 'พกติดตัวไว้ กันชนสิ่งกีดขวางหรือโดนผีจับได้ 1 ครั้ง/แผ่น (พกได้สูงสุด 3)',
+                maxLevel: 3,
+                basePrice: 80,
+                priceStep: 40
+            },
+            {
+                id: 'roastLevel',
+                name: '🤬 โทรโข่งปากแจ๋วขั้นเทพ',
+                desc: 'คลื่นเสียงด่าไกลขึ้น คูลดาวน์ไว และผีร้องไห้ดรอปเหรียญเยอะขึ้น!',
+                maxLevel: 5,
+                basePrice: 100,
+                priceStep: 90
+            },
+            {
+                id: 'gunLevel',
+                name: '🔫 ปืนลูกซองกระสุนเงิน',
+                desc: 'เพิ่มแม็กกาซีนกระสุน และยิงเพื่อนกระเด็นไกลสะใจกว่าเดิม!',
+                maxLevel: 5,
+                basePrice: 110,
+                priceStep: 100
+            },
+            {
+                id: 'punchLevel',
+                name: '👊 สนับมือเหล็กไหล',
+                desc: 'ต่อยรัวขึ้น คูลดาวน์ไว และรัศมีหมัดกว้างซัดผีปลิว!',
+                maxLevel: 5,
+                basePrice: 90,
+                priceStep: 80
+            }
+        ];
+
+        function renderShop() {
+            document.getElementById('shopCoins').innerText = playerData.coins;
+            const container = document.getElementById('shopItemsContainer');
+            container.innerHTML = '';
+
+            SHOP_CATALOG.forEach(item => {
+                const currentLvl = playerData.upgrades[item.id] || 0;
+                const isMax = currentLvl >= item.maxLevel;
+                const price = item.basePrice + (currentLvl * item.priceStep);
+                const canAfford = playerData.coins >= price;
+
+                const card = document.createElement('div');
+                card.className = 'bg-slate-800/90 border border-slate-700 p-3.5 rounded-2xl flex items-center justify-between gap-3';
+                card.innerHTML = `
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-white text-sm sm:text-base">${item.name}</span>
+                            <span class="text-xs bg-indigo-500/30 text-indigo-300 px-2 py-0.5 rounded-md font-bold">
+                                ${item.id === 'shieldCount' ? `มี ${currentLvl}/${item.maxLevel}` : `Lv.${currentLvl}/${item.maxLevel}`}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 mt-1">${item.desc}</p>
+                    </div>
+                    <button ${isMax || !canAfford ? 'disabled' : ''} data-id="${item.id}" data-price="${price}"
+                        class="buy-btn game-btn px-3.5 py-2.5 rounded-xl font-extrabold text-xs sm:text-sm whitespace-nowrap ${isMax ? 'bg-slate-700 text-slate-400' : (canAfford ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-slate-700 text-slate-400')}">
+                        ${isMax ? 'เต็มแล้ว' : `🪙 ${price}`}
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+
+            document.querySelectorAll('.buy-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const id = e.currentTarget.getAttribute('data-id');
+                    const price = parseInt(e.currentTarget.getAttribute('data-price'));
+                    if (playerData.coins >= price) {
+                        playerData.coins -= price;
+                        playerData.upgrades[id] = (playerData.upgrades[id] || 0) + 1;
+                        AudioSys.playCoin();
+                        showToast('อัปเกรดสำเร็จ! พร้อมลุย!', 'success');
+                        renderShop();
+                        await savePlayerProfile();
+                    }
+                });
+            });
+        }
+
+        // ==========================================
+        // 5. ระบบ MULTIPLAYER (สร้างห้อง / จอยเพื่อน / ซิงค์ตำแหน่ง)
+        // ==========================================
+        const MultiState = {
+            active: false,
+            roomId: null,
+            isHost: false,
+            unsubRoom: null,
+            syncInterval: null,
+            friendData: null, // เก็บข้อมูลเพื่อน (y, action, stun, dead, name, hitSignal)
+            lastProcessedHitTime: 0
+        };
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 5; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        async function createMultiplayerRoom() {
+            if (!db || !currentUser) {
+                showToast('กำลังเชื่อมต่อเซิร์ฟเวอร์ กรุณารอสักครู่...', 'warn');
+                return;
+            }
+            const code = generateRoomCode();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            
+            const initialRoom = {
+                roomId: code,
+                status: 'waiting', // waiting, playing
+                hostId: currentUser.uid,
+                createdAt: Date.now(),
+                players: {
+                    [currentUser.uid]: {
+                        name: playerData.name,
+                        isHost: true,
+                        y: 0,
+                        vy: 0,
+                        action: 'run',
+                        dead: false,
+                        distance: 0,
+                        stunnedUntil: 0,
+                        hitByFriendAt: 0
+                    }
+                }
+            };
+
+            try {
+                await setDoc(roomRef, initialRoom);
+                MultiState.active = true;
+                MultiState.roomId = code;
+                MultiState.isHost = true;
+                MultiState.friendData = null;
+
+                document.getElementById('displayRoomCode').innerText = code;
+                document.getElementById('modalCreateRoom').classList.remove('hidden');
+                listenToRoom(code);
+            } catch (err) {
+                console.error(err);
+                showToast('สร้างห้องไม่สำเร็จ ลองใหม่อีกครั้ง', 'danger');
+            }
+        }
+
+        async function joinMultiplayerRoom(code) {
+            if (!db || !currentUser) {
+                showToast('กำลังเชื่อมต่อเซิร์ฟเวอร์ กรุณารอสักครู่...', 'warn');
+                return;
+            }
+            const cleanCode = code.trim().toUpperCase();
+            if (cleanCode.length < 4) {
+                showToast('กรุณากรอกรหัสห้องให้ครบ!', 'warn');
+                return;
+            }
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', cleanCode);
+            try {
+                const snap = await getDoc(roomRef);
+                if (!snap.exists()) {
+                    showToast('ไม่พบห้องรหัสนี้! เช็คตัวอักษรอีกทีนะ', 'danger');
+                    return;
+                }
+                const data = snap.data();
+                const playerIds = Object.keys(data.players || {});
+                if (playerIds.length >= 2 && !data.players[currentUser.uid]) {
+                    showToast('ห้องนี้เต็มแล้ว (สูงสุด 2 คน)!', 'warn');
+                    return;
+                }
+
+                await updateDoc(roomRef, {
+                    [`players.${currentUser.uid}`]: {
+                        name: playerData.name,
+                        isHost: false,
+                        y: 0,
+                        vy: 0,
+                        action: 'run',
+                        dead: false,
+                        distance: 0,
+                        stunnedUntil: 0,
+                        hitByFriendAt: 0
+                    }
+                });
+
+                MultiState.active = true;
+                MultiState.roomId = cleanCode;
+                MultiState.isHost = false;
+                document.getElementById('joinWaitingBox').classList.remove('hidden');
+                document.getElementById('btnConfirmJoin').disabled = true;
+                showToast('เข้าห้องสำเร็จ! รอเพื่อนกดเริ่มเกม', 'success');
+                listenToRoom(cleanCode);
+            } catch (err) {
+                console.error(err);
+                showToast('ไม่สามารถเข้าร่วมห้องได้', 'danger');
+            }
+        }
+
+        function listenToRoom(code) {
+            if (MultiState.unsubRoom) MultiState.unsubRoom();
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+
+            MultiState.unsubRoom = onSnapshot(roomRef, (snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+                const players = data.players || {};
+                const pids = Object.keys(players);
+
+                // อัปเดต UI หน้า Lobby สร้างห้อง
+                if (MultiState.isHost && data.status === 'waiting') {
+                    document.getElementById('roomPlayerCount').innerText = pids.length;
+                    const listEl = document.getElementById('roomPlayerList');
+                    listEl.innerHTML = pids.map(uid => {
+                        const p = players[uid];
+                        return `<div class="flex items-center justify-between bg-slate-900 px-3 py-2 rounded-xl">
+                            <span class="font-bold text-white">${p.name} ${uid === currentUser.uid ? '(คุณ)' : ''}</span>
+                            <span class="text-xs ${p.isHost ? 'text-amber-400' : 'text-emerald-400'}">${p.isHost ? '👑 หัวหน้าห้อง' : '✅ พร้อมแล้ว'}</span>
+                        </div>`;
+                    }).join('');
+                }
+
+                // หาข้อมูลเพื่อน (คนที่ไม่ใช่เรา)
+                const friendUid = pids.find(uid => uid !== currentUser.uid);
+                if (friendUid) {
+                    const fData = players[friendUid];
+                    MultiState.friendData = { uid: friendUid, ...fData };
+                    
+                    if (Game.state === 'playing') {
+                        document.getElementById('hudFriendStatus').innerText = fData.dead 
+                            ? `💀 ${fData.name} ตายแล้ว!` 
+                            : `🏃 ${fData.name} (${Math.floor(fData.distance)} ม.)`;
+                    }
+                }
+
+                // เช็คว่าโดนเพื่อนยิงใส่หรือไม่!
+                const myServerData = players[currentUser.uid];
+                if (myServerData && myServerData.hitByFriendAt > MultiState.lastProcessedHitTime) {
+                    MultiState.lastProcessedHitTime = myServerData.hitByFriendAt;
+                    if (Game.state === 'playing') {
+                        triggerStunnedByFriend();
+                    }
+                }
+
+                // ถ้าหัวหน้าห้องกดเริ่มเกม -> ให้ลูกห้องเริ่มเกมตามทันที
+                if (data.status === 'playing' && Game.state !== 'playing') {
+                    document.getElementById('modalCreateRoom').classList.add('hidden');
+                    document.getElementById('modalJoinRoom').classList.add('hidden');
+                    startGame(true);
+                }
+            }, (error) => {
+                console.error("Room snapshot error:", error);
+            });
+        }
+
+        function leaveMultiplayer() {
+            if (MultiState.unsubRoom) MultiState.unsubRoom();
+            if (MultiState.syncInterval) clearInterval(MultiState.syncInterval);
+            MultiState.active = false;
+            MultiState.roomId = null;
+            MultiState.friendData = null;
+            document.getElementById('joinWaitingBox').classList.add('hidden');
+            document.getElementById('btnConfirmJoin').disabled = false;
+        }
+
+        // ส่งสถานะของเราขึ้น Firebase เป็นระยะระหว่างวิ่ง
+        function startSyncLoop() {
+            if (MultiState.syncInterval) clearInterval(MultiState.syncInterval);
+            MultiState.syncInterval = setInterval(async () => {
+                if (!MultiState.active || !db || !currentUser || !MultiState.roomId) return;
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', MultiState.roomId);
+                try {
+                    await updateDoc(roomRef, {
+                        [`players.${currentUser.uid}.y`]: Math.round(Player.y),
+                        [`players.${currentUser.uid}.action`]: Player.currentAction,
+                        [`players.${currentUser.uid}.dead`]: Game.state === 'gameover',
+                        [`players.${currentUser.uid}.distance`]: Math.floor(Game.distance)
+                    });
+                } catch (e) { /* ข้าม error ยิบย่อยระหว่างซิงค์ */ }
+            }, 120); // ซิงค์ทุก 120ms เพื่อความลื่นไหลและประหยัดโควต้า
+        }
+
+        // ยิงโดนเพื่อน -> ส่งสัญญาณแกล้งเพื่อน!
+        async function notifyFriendGotShot() {
+            if (!MultiState.active || !MultiState.friendData || !db) return;
+            const friendUid = MultiState.friendData.uid;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', MultiState.roomId);
+            const taunts = [
+                `😈 ยิงตูด ${MultiState.friendData.name} เต็มๆ!`,
+                `🤣 แกล้งยิง ${MultiState.friendData.name} หน้าทิ่ม!`,
+                `🔫 เพื่อนรักหักเหลี่ยมโหด! ยิง ${MultiState.friendData.name} กระเด็น!`
+            ];
+            showToast(taunts[Math.floor(Math.random() * taunts.length)], 'warn');
+            try {
+                await updateDoc(roomRef, {
+                    [`players.${friendUid}.hitByFriendAt`]: Date.now()
+                });
+            } catch (e) {}
+        }
+
+        function triggerStunnedByFriend() {
+            AudioSys.playHit();
+            Player.stunTimer = 1.1; // สตั๊น 1.1 วินาที
+            Player.vy = -350; // กระเด้งตกใจ
+            spawnFloatingText(Player.x, Player.y - 40, "โอ๊ย! เพื่อนยิงตูด!! 🤬", "#f43f5e", 22);
+            showToast('⚠️ โดนเพื่อนแอบยิงข้างหลัง! เสียจังหวะ!', 'danger');
+        }
+
+        // ==========================================
+        // 6. ระบบเกมเอนจิน 2D (CANVAS & GAMEPLAY)
+        // ==========================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // คลังคำด่าผีสุดแสบ
+        const ROAST_QUOTES = [
+            "หน้าอย่างกับศพเดินได้!",
+            "กางเกงในขาดนะไอ้ผี!",
+            "ผีกระจอก หลอกเด็กยังไม่กลัว!",
+            "ไปแปรงฟันก่อนมาหลอก!",
+            "แต่งตัวเชยระเบิด ผีตกยุค!",
+            "กลัวตายล่ะ แบร่ๆ!",
+            "ผีหรือถุงขยะเดินได้เนี่ย?!"
+        ];
+
+        const Game = {
+            state: 'menu', // menu, playing, gameover
+            width: 800,
+            height: 450,
+            groundY: 360,
+            speed: 360,
+            distance: 0,
+            runCoins: 0,
+            lastTime: 0,
+            spawnTimer: 0,
+            coinTimer: 0,
+            bgOffset: 0,
+            shakeTime: 0
+        };
+
+        const Player = {
+            x: 110,
+            y: 0,
+            w: 44,
+            h: 56,
+            vy: 0,
+            gravity: 1650,
+            jumpForce: -650,
+            jumpsLeft: 1,
+            maxJumps: 1,
+            shields: 0,
+            invulnTimer: 0,
+            stunTimer: 0,
+            currentAction: 'run', // run, jump, punch, shoot, roast
+            actionTimer: 0,
+            animFrame: 0,
+            // อาวุธและคูลดาวน์
+            ammo: 3,
+            maxAmmo: 3,
+            reloadTimer: 0,
+            reloadDuration: 1.8,
+            shootCd: 0,
+            punchCd: 0,
+            roastCd: 0
+        };
+
+        // อาเรย์เก็บวัตถุในฉาก
+        let obstacles = [];    // หลุมศพ, ตอไม้, กองไฟ
+        let ghosts = [];       // ผีชนิดต่างๆ
+        let bullets = [];      // กระสุนปืน
+        let coins = [];        // เหรียญให้เก็บ
+        let particles = [];    // เอฟเฟกต์ระเบิด/น้ำตา/หมัด
+        let floatingTexts = []; // ข้อความลอย (คำด่า, แงๆๆ ไปฟ้องแม่)
+        let soundWaves = [];   // คลื่นเสียงด่า
+
+        function resizeCanvas() {
+            Game.width = window.innerWidth;
+            Game.height = window.innerHeight;
+            canvas.width = Game.width;
+            canvas.height = Game.height;
+            Game.groundY = Game.height - Math.max(110, Game.height * 0.22);
+            
+            // ปรับตำแหน่ง X ของผู้เล่นให้เหมาะกับจอมือถือและคอม
+            Player.x = Math.min(140, Game.width * 0.16);
+            if (Game.state !== 'playing') {
+                Player.y = Game.groundY - Player.h;
+            }
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function startGame(isMultiplayer = false) {
+            AudioSys.init();
+            Game.state = 'playing';
+            Game.speed = 370;
+            Game.distance = 0;
+            Game.runCoins = 0;
+            Game.spawnTimer = 1.2;
+            Game.coinTimer = 0.8;
+            Game.shakeTime = 0;
+
+            // ตั้งค่าความสามารถตามที่อัปเกรดในร้านค้า
+            const upg = playerData.upgrades;
+            Player.maxJumps = upg.doubleJump > 0 ? 2 : 1;
+            Player.jumpsLeft = Player.maxJumps;
+            Player.shields = upg.shieldCount || 0;
+            Player.maxAmmo = 2 + (upg.gunLevel || 1);
+            Player.ammo = Player.maxAmmo;
+            Player.reloadDuration = Math.max(0.8, 2.0 - (upg.gunLevel * 0.2));
+            
+            Player.y = Game.groundY - Player.h;
+            Player.vy = 0;
+            Player.invulnTimer = 0;
+            Player.stunTimer = 0;
+            Player.shootCd = 0;
+            Player.punchCd = 0;
+            Player.roastCd = 0;
+            Player.currentAction = 'run';
+
+            // ล้างฉาก
+            obstacles = [];
+            ghosts = [];
+            bullets = [];
+            coins = [];
+            particles = [];
+            floatingTexts = [];
+            soundWaves = [];
+
+            // สลับหน้าจอ UI
+            document.getElementById('mainMenu').classList.add('hidden');
+            document.getElementById('modalGameOver').classList.add('hidden');
+            document.getElementById('gameHUD').classList.remove('hidden');
+
+            if (isMultiplayer) {
+                document.getElementById('hudMultiInfo').classList.remove('hidden');
+                document.getElementById('hudRoomCode').innerText = MultiState.roomId;
+                startSyncLoop();
+            } else {
+                document.getElementById('hudMultiInfo').classList.add('hidden');
+            }
+
+            updateHUD();
+        }
+
+        // ==========================================
+        // 7. แอคชั่นของผู้เล่น (กระโดด, ยิง, ต่อย, ด่า)
+        // ==========================================
+        function actionJump() {
+            if (Game.state !== 'playing' || Player.stunTimer > 0) return;
+            if (Player.jumpsLeft > 0) {
+                Player.vy = Player.jumpForce;
+                Player.jumpsLeft--;
+                Player.currentAction = 'jump';
+                Player.actionTimer = 0.3;
+                AudioSys.playJump();
+                spawnParticles(Player.x + Player.w/2, Player.y + Player.h, '#a7f3d0', 6);
+            }
+        }
+
+        function actionShoot() {
+            if (Game.state !== 'playing' || Player.stunTimer > 0) return;
+            if (Player.shootCd > 0) return;
+            if (Player.ammo <= 0) {
+                spawnFloatingText(Player.x, Player.y - 20, "กระสุนหมด! รอรีโหลด...", "#94a3b8", 14);
+                return;
+            }
+
+            Player.ammo--;
+            Player.shootCd = 0.35;
+            Player.currentAction = 'shoot';
+            Player.actionTimer = 0.25;
+            AudioSys.playShoot();
+
+            const gunLvl = playerData.upgrades.gunLevel || 1;
+            bullets.push({
+                x: Player.x + Player.w + 5,
+                y: Player.y + Player.h * 0.45,
+                vx: 850 + (gunLvl * 50),
+                radius: 6 + gunLvl,
+                power: gunLvl
+            });
+
+            spawnParticles(Player.x + Player.w + 10, Player.y + Player.h * 0.45, '#38bdf8', 8);
+            updateHUD();
+        }
+
+        function actionPunch() {
+            if (Game.state !== 'playing' || Player.stunTimer > 0) return;
+            const punchLvl = playerData.upgrades.punchLevel || 1;
+            const maxCd = Math.max(0.35, 0.85 - (punchLvl * 0.1));
+            if (Player.punchCd > 0) return;
+
+            Player.punchCd = maxCd;
+            Player.currentAction = 'punch';
+            Player.actionTimer = 0.25;
+            AudioSys.playPunch();
+
+            // รัศมีหมัด
+            const punchRange = 75 + (punchLvl * 15);
+            const hitBox = {
+                x: Player.x + Player.w * 0.5,
+                y: Player.y - 10,
+                w: punchRange,
+                h: Player.h + 20
+            };
+
+            spawnParticles(Player.x + Player.w + 25, Player.y + Player.h * 0.4, '#fbbf24', 12);
+
+            // เช็คต่อยโดนผี
+            let hitSomething = false;
+            ghosts.forEach(g => {
+                if (!g.defeated && checkRectOverlap(hitBox, g)) {
+                    hitSomething = true;
+                    g.defeated = true;
+                    g.defeatType = 'punched';
+                    g.vx = 650 + (punchLvl * 80); // ปลิวไปข้างหน้า
+                    g.vy = -450;
+                    Game.shakeTime = 0.15;
+                    Game.runCoins += 5;
+                    AudioSys.playCoin();
+                    spawnFloatingText(g.x, g.y - 20, "ผัวะ!! ปลิวไปเลย! (+5🪙)", "#fbbf24", 18);
+                }
+            });
+
+            if (!hitSomething) {
+                spawnFloatingText(Player.x + 50, Player.y, "วืด!", "#cbd5e1", 14);
+            }
+            updateHUD();
+        }
+
+        function actionRoast() {
+            if (Game.state !== 'playing' || Player.stunTimer > 0) return;
+            const roastLvl = playerData.upgrades.roastLevel || 1;
+            const maxCd = Math.max(1.2, 2.6 - (roastLvl * 0.25));
+            if (Player.roastCd > 0) return;
+
+            Player.roastCd = maxCd;
+            Player.currentAction = 'roast';
+            Player.actionTimer = 0.45;
+            AudioSys.playRoast();
+
+            // สุ่มคำด่า
+            const quote = ROAST_QUOTES[Math.floor(Math.random() * ROAST_QUOTES.length)];
+            spawnFloatingText(Player.x + 20, Player.y - 35, `🗣️ "${quote}"`, "#f472b6", 18);
+
+            // ปล่อยคลื่นเสียงด่า
+            const waveRange = 220 + (roastLvl * 45);
+            soundWaves.push({
+                x: Player.x + Player.w,
+                y: Player.y + Player.h * 0.35,
+                radius: 15,
+                maxRadius: waveRange,
+                alpha: 1
+            });
+
+            // เช็คผีในระยะคลื่นเสียง -> ร้องไห้ไปฟ้องแม่!
+            ghosts.forEach(g => {
+                if (!g.defeated && g.x > Player.x && (g.x - Player.x) <= waveRange) {
+                    g.defeated = true;
+                    g.defeatType = 'crying';
+                    g.vx = 420; // วิ่งหนีไปทางขวา
+                    g.vy = -120;
+                    const bonusCoins = 8 + (roastLvl * 3);
+                    Game.runCoins += bonusCoins;
+                    setTimeout(() => AudioSys.playGhostCry(), 120);
+                    spawnFloatingText(g.x, g.y - 30, `😭 แงๆๆ จะไปฟ้องแม่!! (+${bonusCoins}🪙)`, "#38bdf8", 18);
+                }
+            });
+            updateHUD();
+        }
+
+        // ==========================================
+        // 8. การอัปเดตลอจิกและฟิสิกส์ (UPDATE LOOP)
+        // ==========================================
+        function update(dt) {
+            if (Game.state !== 'playing') return;
+
+            // เพิ่มความเร็วเกมเรื่อยๆ ตามระยะทาง
+            Game.speed = Math.min(780, 370 + (Game.distance * 0.35));
+            Game.distance += (Game.speed * dt) / 25;
+            Game.bgOffset = (Game.bgOffset + Game.speed * dt) % 1000;
+
+            if (Game.shakeTime > 0) Game.shakeTime -= dt;
+            if (Player.invulnTimer > 0) Player.invulnTimer -= dt;
+            if (Player.stunTimer > 0) Player.stunTimer -= dt;
+
+            // คูลดาวน์สกิลและรีโหลดกระสุน
+            if (Player.shootCd > 0) Player.shootCd -= dt;
+            if (Player.punchCd > 0) Player.punchCd -= dt;
+            if (Player.roastCd > 0) Player.roastCd -= dt;
+
+            if (Player.ammo < Player.maxAmmo) {
+                Player.reloadTimer += dt;
+                if (Player.reloadTimer >= Player.reloadDuration) {
+                    Player.ammo++;
+                    Player.reloadTimer = 0;
+                    updateHUD();
+                }
+            }
+
+            // อัปเดตแถบคูลดาวน์บนปุ่ม
+            const punchMax = Math.max(0.35, 0.85 - ((playerData.upgrades.punchLevel || 1) * 0.1));
+            const roastMax = Math.max(1.2, 2.6 - ((playerData.upgrades.roastLevel || 1) * 0.25));
+            document.getElementById('cdShoot').style.transform = `scaleY(${Math.max(0, Player.shootCd / 0.35)})`;
+            document.getElementById('cdPunch').style.transform = `scaleY(${Math.max(0, Player.punchCd / punchMax)})`;
+            document.getElementById('cdRoast').style.transform = `scaleY(${Math.max(0, Player.roastCd / roastMax)})`;
+
+            // ฟิสิกส์ผู้เล่น
+            Player.vy += Player.gravity * dt;
+            Player.y += Player.vy * dt;
+
+            if (Player.y >= Game.groundY - Player.h) {
+                Player.y = Game.groundY - Player.h;
+                Player.vy = 0;
+                Player.jumpsLeft = Player.maxJumps;
+                if (Player.actionTimer <= 0) Player.currentAction = 'run';
+            }
+
+            if (Player.actionTimer > 0) {
+                Player.actionTimer -= dt;
+                if (Player.actionTimer <= 0 && Player.y >= Game.groundY - Player.h) {
+                    Player.currentAction = 'run';
+                }
+            }
+            Player.animFrame += dt * 14;
+
+            // สร้างสิ่งกีดขวางและผี
+            Game.spawnTimer -= dt;
+            if (Game.spawnTimer <= 0) {
+                spawnEntity();
+                // ยิ่งวิ่งไกลยิ่งมาถี่ขึ้น
+                const minInterval = Math.max(0.75, 1.6 - (Game.distance * 0.0008));
+                Game.spawnTimer = minInterval + Math.random() * 0.7;
+            }
+
+            // สร้างเหรียญตามทาง
+            Game.coinTimer -= dt;
+            if (Game.coinTimer <= 0) {
+                spawnCoinRow();
+                Game.coinTimer = 1.8 + Math.random() * 1.5;
+            }
+
+            // อัปเดตกระสุนปืน
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                b.x += b.vx * dt;
+                let hit = false;
+
+                // เช็คยิงโดนผี
+                for (let j = 0; j < ghosts.length; j++) {
+                    const g = ghosts[j];
+                    if (!g.defeated && b.x + b.radius > g.x && b.x - b.radius < g.x + g.w &&
+                        b.y + b.radius > g.y && b.y - b.radius < g.y + g.h) {
+                        g.defeated = true;
+                        g.defeatType = 'shot';
+                        g.vx = 300;
+                        g.vy = -300;
+                        hit = true;
+                        Game.runCoins += 3;
+                        AudioSys.playCoin();
+                        spawnParticles(g.x + g.w/2, g.y + g.h/2, '#38bdf8', 14);
+                        spawnFloatingText(g.x, g.y - 15, "ปัง! ผีสลาย (+3🪙)", "#38bdf8", 16);
+                        break;
+                    }
+                }
+
+                // เช็คยิงโดนเพื่อน (ในโหมด Multiplayer!)
+                if (!hit && MultiState.active && MultiState.friendData && !MultiState.friendData.dead) {
+                    const friendX = Player.x + 55; // ตำแหน่งเพื่อนบนจอเรา
+                    const friendY = MultiState.friendData.y || (Game.groundY - Player.h);
+                    if (b.x + b.radius > friendX && b.x - b.radius < friendX + Player.w &&
+                        b.y + b.radius > friendY && b.y - b.radius < friendY + Player.h) {
+                        hit = true;
+                        spawnParticles(friendX + 20, friendY + 25, '#f43f5e', 15);
+                        notifyFriendGotShot();
+                    }
+                }
+
+                if (hit || b.x > Game.width + 50) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // อัปเดตสิ่งกีดขวาง (หลุมศพ, ตอไม้, กองไฟ)
+            const playerHitBox = { x: Player.x + 8, y: Player.y + 6, w: Player.w - 16, h: Player.h - 10 };
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.x -= Game.speed * dt;
+
+                if (Player.invulnTimer <= 0 && checkRectOverlap(playerHitBox, obs)) {
+                    handlePlayerCollision(`ชน${obs.name}เต็มเปา!`);
+                    obstacles.splice(i, 1);
+                    continue;
+                }
+
+                if (obs.x + obs.w < -50) {
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            // อัปเดตผี
+            for (let i = ghosts.length - 1; i >= 0; i--) {
+                const g = ghosts[i];
+                g.anim += dt * 10;
+
+                if (!g.defeated) {
+                    // ผีพุ่งสวนเข้ามา
+                    g.x -= (Game.speed + g.extraSpeed) * dt;
+                    if (g.isFlying) {
+                        g.y = g.baseY + Math.sin(g.anim * 0.6) * 22;
+                    }
+
+                    // เช็คชนผู้เล่น
+                    if (Player.invulnTimer <= 0 && checkRectOverlap(playerHitBox, g)) {
+                        handlePlayerCollision(`โดน${g.name}จับตัวได้!`);
+                        ghosts.splice(i, 1);
+                        continue;
+                    }
+                } else {
+                    // ผีโดนจัดการแล้ว (ปลิว / ร้องไห้วิ่งหนี)
+                    g.x += g.vx * dt;
+                    g.y += g.vy * dt;
+                    if (g.defeatType === 'punched' || g.defeatType === 'shot') {
+                        g.vy += 1200 * dt;
+                        g.rotation += 12 * dt;
+                    } else if (g.defeatType === 'crying') {
+                        // หยดน้ำตากระเด็น
+                        if (Math.random() < 0.4) {
+                            spawnParticles(g.x + 10, g.y + 15, '#60a5fa', 1);
+                        }
+                    }
+                }
+
+                if (g.x < -100 || g.x > Game.width + 200 || g.y > Game.height + 100) {
+                    ghosts.splice(i, 1);
+                }
+            }
+
+            // อัปเดตเหรียญ
+            for (let i = coins.length - 1; i >= 0; i--) {
+                const c = coins[i];
+                c.x -= Game.speed * dt;
+                c.bob += dt * 6;
+
+                if (checkRectOverlap(playerHitBox, { x: c.x - 14, y: c.y - 14, w: 28, h: 28 })) {
+                    Game.runCoins++;
+                    AudioSys.playCoin();
+                    spawnParticles(c.x, c.y, '#fbbf24', 5);
+                    coins.splice(i, 1);
+                    continue;
+                }
+                if (c.x < -30) coins.splice(i, 1);
+            }
+
+            // อัปเดตคลื่นเสียงด่า
+            for (let i = soundWaves.length - 1; i >= 0; i--) {
+                const sw = soundWaves[i];
+                sw.x = Player.x + Player.w;
+                sw.y = Player.y + Player.h * 0.35;
+                sw.radius += 650 * dt;
+                sw.alpha = Math.max(0, 1 - (sw.radius / sw.maxRadius));
+                if (sw.radius >= sw.maxRadius) soundWaves.splice(i, 1);
+            }
+
+            // อัปเดตพาร์ติเคิลและข้อความลอย
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 500 * dt;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 45 * dt;
+                ft.life -= dt;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            }
+
+            updateHUD();
+        }
+
+        function spawnEntity() {
+            const roll = Math.random();
+            if (roll < 0.45) {
+                // สร้างสิ่งกีดขวางบนพื้น
+                const types = [
+                    { name: 'หลุมศพหิน', w: 42, h: 48, type: 'tombstone' },
+                    { name: 'ตอไม้ผุ', w: 46, h: 38, type: 'stump' },
+                    { name: 'กองไฟอาถรรพ์', w: 40, h: 42, type: 'fire' }
+                ];
+                const t = types[Math.floor(Math.random() * types.length)];
+                obstacles.push({
+                    x: Game.width + 40,
+                    y: Game.groundY - t.h,
+                    w: t.w,
+                    h: t.h,
+                    name: t.name,
+                    type: t.type
+                });
+            } else {
+                // สร้างผี
+                const ghostTypes = [
+                    { name: 'ผีจูออนคลาน', w: 46, h: 46, extraSpeed: 90, isFlying: false, color: '#e2e8f0', eye: '#ef4444' },
+                    { name: 'ผีกระสือลอยฟ้า', w: 44, h: 44, extraSpeed: 130, isFlying: true, color: '#f472b6', eye: '#fef08a' },
+                    { name: 'ผีหัวขาดบ้าพลัง', w: 48, h: 58, extraSpeed: 160, isFlying: false, color: '#a855f7', eye: '#38bdf8' }
+                ];
+                const gt = ghostTypes[Math.floor(Math.random() * ghostTypes.length)];
+                const baseY = gt.isFlying ? (Game.groundY - gt.h - 48) : (Game.groundY - gt.h);
+                ghosts.push({
+                    x: Game.width + 50,
+                    y: baseY,
+                    baseY: baseY,
+                    w: gt.w,
+                    h: gt.h,
+                    name: gt.name,
+                    extraSpeed: gt.extraSpeed,
+                    isFlying: gt.isFlying,
+                    color: gt.color,
+                    eye: gt.eye,
+                    defeated: false,
+                    defeatType: null,
+                    vx: 0,
+                    vy: 0,
+                    rotation: 0,
+                    anim: Math.random() * 10
+                });
+            }
+        }
+
+        function spawnCoinRow() {
+            const count = 3 + Math.floor(Math.random() * 3);
+            const high = Math.random() > 0.5;
+            const startY = high ? Game.groundY - 125 : Game.groundY - 35;
+            for (let i = 0; i < count; i++) {
+                coins.push({
+                    x: Game.width + 40 + (i * 38),
+                    y: startY,
+                    bob: i * 0.5
+                });
+            }
+        }
+
+        function handlePlayerCollision(reason) {
+            AudioSys.playHit();
+            Game.shakeTime = 0.25;
+
+            // เช็คว่ามียันต์กันผีหรือไม่
+            if (Player.shields > 0) {
+                Player.shields--;
+                // หักยันต์จากคลังผู้เล่นด้วยเพราะใช้ไปแล้ว
+                if (playerData.upgrades.shieldCount > 0) {
+                    playerData.upgrades.shieldCount--;
+                    savePlayerProfile();
+                }
+                Player.invulnTimer = 1.6; // อมตะชั่วคราว 1.6 วิ
+                spawnParticles(Player.x + 20, Player.y + 25, '#facc15', 22);
+                spawnFloatingText(Player.x, Player.y - 30, "📜 ยันต์หลวงปู่ช่วยชีวิต! รอดตาย!", "#facc15", 20);
+                updateHUD();
+                return;
+            }
+
+            // ตายสนิท -> จบเกม
+            Game.state = 'gameover';
+            const finalDist = Math.floor(Game.distance);
+            playerData.coins += Game.runCoins;
+            if (finalDist > playerData.highScore) {
+                playerData.highScore = finalDist;
+            }
+            savePlayerProfile();
+
+            // อัปเดตสถานะในห้อง Multiplayer
+            if (MultiState.active && db && currentUser && MultiState.roomId) {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', MultiState.roomId);
+                updateDoc(roomRef, {
+                    [`players.${currentUser.uid}.dead`]: true,
+                    [`players.${currentUser.uid}.distance`]: finalDist
+                }).catch(() => {});
+            }
+
+            document.getElementById('gameHUD').classList.add('hidden');
+            document.getElementById('deathReasonText').innerText = reason;
+            document.getElementById('overDistance').innerText = `${finalDist} ม.`;
+            document.getElementById('overCoins').innerText = `+${Game.runCoins} 🪙`;
+            document.getElementById('modalGameOver').classList.remove('hidden');
+        }
+
+        function checkRectOverlap(r1, r2) {
+            return r1.x < r2.x + r2.w &&
+                   r1.x + r1.w > r2.x &&
+                   r1.y < r2.y + r2.h &&
+                   r1.y + r1.h > r2.y;
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 320,
+                    vy: (Math.random() - 0.8) * 320,
+                    color,
+                    size: 3 + Math.random() * 4,
+                    life: 0.35 + Math.random() * 0.25
+                });
+            }
+        }
+
+        function spawnFloatingText(x, y, text, color, size = 16) {
+            floatingTexts.push({ x, y, text, color, size, life: 1.3 });
+        }
+
+        function updateHUD() {
+            document.getElementById('hudDistance').innerText = Math.floor(Game.distance);
+            document.getElementById('hudCoins').innerText = Game.runCoins;
+            document.getElementById('hudAmmo').innerText = `${Player.ammo}/${Player.maxAmmo}`;
+
+            const shieldBadge = document.getElementById('hudShieldBadge');
+            if (Player.shields > 0) {
+                shieldBadge.classList.remove('hidden');
+                document.getElementById('hudShieldCount').innerText = Player.shields;
+            } else {
+                shieldBadge.classList.add('hidden');
+            }
+        }
+
+        function updateMenuUI() {
+            document.getElementById('menuTotalCoins').innerText = playerData.coins;
+            document.getElementById('menuHighScore').innerText = playerData.highScore;
+        }
+
+        // ==========================================
+        // 9. ระบบวาดกราฟิก 2D (CANVAS RENDERER)
+        // ==========================================
+        function draw() {
+            ctx.save();
+            // เอฟเฟกต์จอสั่น
+            if (Game.shakeTime > 0) {
+                const sx = (Math.random() - 0.5) * 12;
+                const sy = (Math.random() - 0.5) * 12;
+                ctx.translate(sx, sy);
+            }
+
+            ctx.clearRect(0, 0, Game.width, Game.height);
+
+            // 1. วาดดวงจันทร์เต็มดวงสุดหลอน
+            ctx.fillStyle = '#fef08a';
+            ctx.shadowColor = '#fef08a';
+            ctx.shadowBlur = 35;
+            ctx.beginPath();
+            ctx.arc(Game.width * 0.82, Game.height * 0.18, 42, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // เงาต้นไม้ป่าช้าพื้นหลัง (Parallax)
+            ctx.fillStyle = '#13112b';
+            for (let i = 0; i < Game.width + 200; i += 180) {
+                const tx = i - (Game.bgOffset * 0.3) % 180;
+                ctx.fillRect(tx + 20, Game.groundY - 140, 14, 140);
+                ctx.beginPath();
+                ctx.arc(tx + 27, Game.groundY - 145, 45, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 2. วาดพื้นดินสุสาน
+            ctx.fillStyle = '#1e1b4b';
+            ctx.fillRect(0, Game.groundY, Game.width, Game.height - Game.groundY);
+            // เส้นหญ้าเรืองแสง
+            ctx.fillStyle = '#4f46e5';
+            ctx.fillRect(0, Game.groundY, Game.width, 6);
+
+            // ลวดลายพื้นวิ่ง
+            ctx.fillStyle = '#312e81';
+            for (let i = 0; i < Game.width + 100; i += 80) {
+                const gx = i - (Game.bgOffset % 80);
+                ctx.fillRect(gx, Game.groundY + 18, 35, 6);
+            }
+
+            // 3. วาดเหรียญ
+            coins.forEach(c => {
+                const cy = c.y + Math.sin(c.bob) * 5;
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.arc(c.x, cy, 12, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(c.x - 2, cy - 2, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#b45309';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('฿', c.x, cy + 4);
+            });
+
+            // 4. วาดสิ่งกีดขวาง
+            obstacles.forEach(obs => {
+                if (obs.type === 'tombstone') {
+                    // หลุมศพ
+                    ctx.fillStyle = '#64748b';
+                    ctx.beginPath();
+                    ctx.roundRect(obs.x, obs.y, obs.w, obs.h, [18, 18, 2, 2]);
+                    ctx.fill();
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(obs.x + obs.w/2 - 3, obs.y + 10, 6, 22);
+                    ctx.fillRect(obs.x + obs.w/2 - 9, obs.y + 16, 18, 6);
+                } else if (obs.type === 'stump') {
+                    // ตอไม้
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 6);
+                    ctx.fill();
+                    ctx.fillStyle = '#d97706';
+                    ctx.fillRect(obs.x + 4, obs.y + 4, obs.w - 8, 6);
+                } else {
+                    // กองไฟ
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.moveTo(obs.x, obs.y + obs.h);
+                    ctx.lineTo(obs.x + obs.w/2, obs.y);
+                    ctx.lineTo(obs.x + obs.w, obs.y + obs.h);
+                    ctx.fill();
+                    ctx.fillStyle = '#facc15';
+                    ctx.beginPath();
+                    ctx.moveTo(obs.x + 8, obs.y + obs.h);
+                    ctx.lineTo(obs.x + obs.w/2, obs.y + 14);
+                    ctx.lineTo(obs.x + obs.w - 8, obs.y + obs.h);
+                    ctx.fill();
+                }
+            });
+
+            // 5. วาดผี
+            ghosts.forEach(g => {
+                ctx.save();
+                ctx.translate(g.x + g.w/2, g.y + g.h/2);
+                if (g.rotation) ctx.rotate(g.rotation);
+
+                // ตัวผี
+                ctx.fillStyle = g.color;
+                ctx.beginPath();
+                ctx.arc(0, -6, g.w/2, Math.PI, 0);
+                ctx.lineTo(g.w/2, g.h/2);
+                ctx.lineTo(0, g.h/2 - 8);
+                ctx.lineTo(-g.w/2, g.h/2);
+                ctx.closePath();
+                ctx.fill();
+
+                if (g.defeatType === 'crying') {
+                    // หน้าผีร้องไห้ แงๆๆ
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 3;
+                    // ตาหยี ><
+                    ctx.beginPath();
+                    ctx.moveTo(-12, -8); ctx.lineTo(-5, -4); ctx.lineTo(-12, 0);
+                    ctx.moveTo(12, -8); ctx.lineTo(5, -4); ctx.lineTo(12, 0);
+                    ctx.stroke();
+                    // น้ำตาไหลพราก
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.fillRect(-10, 0, 5, 18);
+                    ctx.fillRect(5, 0, 5, 18);
+                    // ปากเบะร้องไห้
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(0, 10, 7, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // หน้าผีดุร้าย
+                    ctx.fillStyle = g.eye;
+                    ctx.beginPath();
+                    ctx.arc(-8, -6, 5, 0, Math.PI * 2);
+                    ctx.arc(8, -6, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    // ปากอ้ากว้าง
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 8, 8, 10, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            // 6. วาดตัวละครเพื่อน (โหมด Multiplayer)
+            if (Game.state === 'playing' && MultiState.active && MultiState.friendData && !MultiState.friendData.dead) {
+                const fx = Player.x + 55;
+                const fy = MultiState.friendData.y || (Game.groundY - Player.h);
+                ctx.save();
+                ctx.globalAlpha = 0.78;
+                drawRunnerCharacter(fx, fy, Player.w, Player.h, '#f472b6', MultiState.friendData.action, Player.animFrame, false, MultiState.friendData.name);
+                ctx.restore();
+            }
+
+            // 7. วาดตัวละครหลักของเรา
+            if (Game.state === 'playing' || Game.state === 'menu') {
+                const blink = Player.invulnTimer > 0 && Math.floor(Player.invulnTimer * 15) % 2 === 0;
+                if (!blink) {
+                    drawRunnerCharacter(
+                        Player.x, Player.y, Player.w, Player.h, 
+                        '#34d399', Player.currentAction, Player.animFrame, 
+                        Player.shields > 0, playerData.name
+                    );
+                }
+            }
+
+            // 8. วาดกระสุนปืน
+            bullets.forEach(b => {
+                ctx.fillStyle = '#38bdf8';
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+
+            // 9. วาดคลื่นเสียงด่า
+            soundWaves.forEach(sw => {
+                ctx.strokeStyle = `rgba(244, 114, 182, ${sw.alpha})`;
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(sw.x, sw.y, sw.radius, -Math.PI / 3, Math.PI / 3);
+                ctx.stroke();
+            });
+
+            // 10. วาดพาร์ติเคิล
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 11. วาดข้อความลอย (คำด่า / ผีร้องไห้ / เหรียญ)
+            floatingTexts.forEach(ft => {
+                ctx.font = `bold ${ft.size}px 'Itim', sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#0f172a';
+                ctx.fillText(ft.text, ft.x + 2, ft.y + 2);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+            });
+
+            ctx.restore();
+        }
+
+        function drawRunnerCharacter(x, y, w, h, shirtColor, action, frame, hasShield, nameTag) {
+            ctx.save();
+            const legSwing = Math.sin(frame) * 10;
+
+            // ออร่ายันต์กันผี
+            if (hasShield) {
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(x + w/2, y + h/2, w * 0.85, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // ขาวิ่ง
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x + 10 + legSwing, y + h - 16, 8, 16);
+            ctx.fillRect(x + 24 - legSwing, y + h - 16, 8, 16);
+
+            // ลำตัว
+            ctx.fillStyle = shirtColor;
+            ctx.beginPath();
+            ctx.roundRect(x + 6, y + 20, w - 12, 24, 8);
+            ctx.fill();
+
+            // หัว
+            ctx.fillStyle = '#fde68a';
+            ctx.beginPath();
+            ctx.arc(x + w/2, y + 12, 14, 0, Math.PI * 2);
+            ctx.fill();
+
+            // ผ้าคาดหัวสุดเท่
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(x + w/2 - 14, y + 4, 28, 5);
+
+            // ตา
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.arc(x + w/2 + 6, y + 11, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // แอคชั่นพิเศษ (ต่อย / ยิง / อ้าปากด่า)
+            if (action === 'punch') {
+                // หมัดยักษ์พุ่งไปข้างหน้า
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.arc(x + w + 18, y + 28, 13, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (action === 'shoot') {
+                // ปืนลูกซอง
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(x + w - 4, y + 24, 22, 8);
+            } else if (action === 'roast') {
+                // อ้าปากตะโกนด่ากว้างมาก!
+                ctx.fillStyle = '#be123c';
+                ctx.beginPath();
+                ctx.arc(x + w/2 + 7, y + 18, 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // ชื่อบนหัว
+            if (nameTag) {
+                ctx.font = 'bold 12px "Chakra Petch", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(nameTag, x + w/2, y - 10);
+            }
+
+            ctx.restore();
+        }
+
+        // ==========================================
+        // 10. ลูปหลักของเกม (GAME LOOP) & อีเวนต์ปุ่มกด
+        // ==========================================
+        function gameLoop(timestamp) {
+            if (!Game.lastTime) Game.lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - Game.lastTime) / 1000);
+            Game.lastTime = timestamp;
+
+            update(dt);
+            draw();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ผูกปุ่มควบคุม (รองรับทั้งเมาส์และสัมผัสหน้าจอ)
+        function bindButton(id, fn) {
+            const btn = document.getElementById(id);
+            btn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                fn();
+            });
+        }
+        bindButton('btnJump', actionJump);
+        bindButton('btnShoot', actionShoot);
+        bindButton('btnPunch', actionPunch);
+        bindButton('btnRoast', actionRoast);
+
+        // ผูกคีย์บอร์ดสำหรับเล่นบนคอม
+        window.addEventListener('keydown', (e) => {
+            if (Game.state !== 'playing') return;
+            if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+                e.preventDefault();
+                actionJump();
+            } else if (e.code === 'KeyJ' || e.code === 'Enter') {
+                e.preventDefault();
+                actionShoot();
+            } else if (e.code === 'KeyK' || e.code === 'KeyF') {
+                e.preventDefault();
+                actionPunch();
+            } else if (e.code === 'KeyE' || e.code === 'KeyL') {
+                e.preventDefault();
+                actionRoast();
+            }
+        });
+
+        // ปุ่มหน้าเมนูหลักและ Modal ต่างๆ
+        document.getElementById('playerNameInput').addEventListener('change', (e) => {
+            playerData.name = e.target.value.trim() || 'นักวิ่งป่าราบ';
+            savePlayerProfile();
+        });
+
+        document.getElementById('btnPlaySingle').addEventListener('click', () => {
+            leaveMultiplayer();
+            startGame(false);
+        });
+
+        document.getElementById('btnOpenCreateRoom').addEventListener('click', createMultiplayerRoom);
+
+        document.getElementById('btnCopyCode').addEventListener('click', () => {
+            const code = document.getElementById('displayRoomCode').innerText;
+            const tempInput = document.createElement('input');
+            tempInput.value = code;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast(`คัดลอกรหัสห้อง "${code}" แล้ว!`, 'success');
+        });
+
+        document.getElementById('btnCloseCreateRoom').addEventListener('click', () => {
+            leaveMultiplayer();
+            document.getElementById('modalCreateRoom').classList.add('hidden');
+        });
+
+        document.getElementById('btnStartMultiGame').addEventListener('click', async () => {
+            if (!db || !MultiState.roomId) return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', MultiState.roomId);
+            await updateDoc(roomRef, { status: 'playing' });
+            document.getElementById('modalCreateRoom').classList.add('hidden');
+            startGame(true);
+        });
+
+        document.getElementById('btnOpenJoinRoom').addEventListener('click', () => {
+            document.getElementById('inputJoinCode').value = '';
+            document.getElementById('joinWaitingBox').classList.add('hidden');
+            document.getElementById('btnConfirmJoin').disabled = false;
+            document.getElementById('modalJoinRoom').classList.remove('hidden');
+        });
+
+        document.getElementById('btnCloseJoinRoom').addEventListener('click', () => {
+            leaveMultiplayer();
+            document.getElementById('modalJoinRoom').classList.add('hidden');
+        });
+
+        document.getElementById('btnConfirmJoin').addEventListener('click', () => {
+            const code = document.getElementById('inputJoinCode').value;
+            joinMultiplayerRoom(code);
+        });
+
+        document.getElementById('btnOpenShop').addEventListener('click', () => {
+            renderShop();
+            document.getElementById('modalShop').classList.remove('hidden');
+        });
+
+        document.getElementById('btnCloseShop').addEventListener('click', () => {
+            document.getElementById('modalShop').classList.add('hidden');
+        });
+
+        document.getElementById('btnBackToMenu').addEventListener('click', () => {
+            leaveMultiplayer();
+            Game.state = 'menu';
+            document.getElementById('modalGameOver').classList.add('hidden');
+            document.getElementById('mainMenu').classList.remove('hidden');
+            updateMenuUI();
+        });
+
+        document.getElementById('btnPlayAgain').addEventListener('click', () => {
+            if (MultiState.active) {
+                // รีเซ็ตสถานะการตายในห้อง Multiplayer แล้ววิ่งต่อ
+                if (db && currentUser && MultiState.roomId) {
+                    const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', MultiState.roomId);
+                    updateDoc(roomRef, {
+                        [`players.${currentUser.uid}.dead`]: false,
+                        [`players.${currentUser.uid}.distance`]: 0
+                    }).catch(() => {});
+                }
+                startGame(true);
+            } else {
+                startGame(false);
+            }
+        });
+
+        // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ
+        window.onload = () => {
+            initOnlineServices();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
